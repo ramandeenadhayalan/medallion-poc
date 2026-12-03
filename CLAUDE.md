@@ -1,0 +1,58 @@
+# Medallion PoC: Unifying Fragmented Data Estates
+
+## Purpose
+A single-person, AI-assisted proof of concept for an investment management firm. It shows that the
+**future-state architecture** (Databricks as the single source of truth, governed by Unity Catalog) can
+be built in-house and can replace the on-prem Informatica stack (Axon, IDQ, EDC). The audience is
+senior management and the board. The project extends the author's MSc DAP project (BPP, May 2026),
+"Unifying Fragmented Data Estates: A Medallion Architecture PoC for Investment Management".
+
+Board evidence the PoC must produce:
+1. A working Bronze → Silver → Gold pipeline on the sample data, measured rather than taken from surveys.
+2. Databricks features doing what Informatica does: EDC → UC lineage/metadata; IDQ → pipeline expectations,
+   quarantine and DQ monitoring; Axon → tags and metric views plus a custom **Governance Portal** app.
+3. Consumers: an AI/BI dashboard, a Genie space, a sample regulatory extract, and ML (stretch goal).
+4. A **build log** (`docs/build-log.md`) of hours per component with AI assistance, used to extrapolate to a commercial build.
+
+## Environment
+- Databricks **Free Edition** on AWS, serverless only. CLI profile: `medallion-poc`
+  (host `https://dbc-1c7d51d6-fa5d.cloud.databricks.com`).
+- SQL warehouse: `Serverless Starter Warehouse` (id `697a7fa25568b56f`, 2X-Small).
+- Catalog `workspace`. There are no clusters. Free Edition limits apps and compute, so check limits before relying on a feature.
+- Deploy everything as a **Databricks Asset Bundle** so a corporate workspace can reuse it by switching targets.
+
+## Data (legal/compliance cleared, obfuscated dummy data)
+The MSc baseline tables in `workspace.default` are **read-only baseline. Never modify or drop them.**
+| Table | Rows | Notes |
+|---|---|---|
+| `bronze_positions` | 91,483 | Northern Trust positions, 39 cols with spaces in names, `Valuation Date` stored as STRING (m/d/yyyy), contains an `EOF` trailer row |
+| `bronze_security_master` | 2,246 | NT asset reference. **The header was mis-parsed**: real headers sit in row 1 (`_c36` = NORTHERN TRUST SECURITY CODE, 59 cols) |
+| `bronze_sp_ratings` | 27 | Bloomberg S&P issuer ratings, 151 cols, keyed by `ID_BB_COMPANY` |
+| `silver_backdated_positions` | 91,483 | snake_case version of positions plus SP rating. **No security master enrichment columns are persisted** |
+| `gold_regression_results` | 39,334 | OLS outputs |
+
+Source files live in the user's workspace home `/Users/<user>/`: `S&P - Ratings file for DAP project.xlsx`,
+`Security Master file for DAP analysis - NT_ASSETREFERENCE.xlsx`, `Performance Weights - November 2025.xlsx`,
+`POSITIONS_Analysis.xlsx`, `Python Code - Original/BACKDATED_POSITIONS.csv`, plus the MSc notebooks
+(`Python Code - Original/`, `Python code - Amended/`).
+
+Join key: positions `TNT_SECURITY_CODE` = secmaster `NORTHERN TRUST SECURITY CODE`.
+
+## New build (Phase 1 done)
+- `landing.raw` volume holds byte-for-byte archives. `landing.inbound` holds clean CSV per feed plus `_control/*.json`.
+- `bronze.*` (pipeline `medallion`, default schema bronze) contains `northern_trust_positions` (91,482),
+  `northern_trust_security_master` (2,244), `bloomberg_sp_ratings` (27, Bloomberg DL parsed),
+  `bloomberg_sp_ratings_msc_subset`, `fh_performance_weights_{asset,sector,country,region}` (positional C0..Cn report
+  layouts, parse in Silver), `fh_data_office_data_dictionary` (39 terms) and `feed_control`.
+- All Bronze columns are STRING except lineage columns. Every row has `SOURCE_ROW_NUMBER` (line in the delivered file).
+- Known break: positions has 91,484 physical lines against a vendor control of 91,485 (see docs/data-profile.md).
+- Run: `databricks bundle deploy -t poc` then `databricks bundle run medallion_ingest -t poc`.
+  Rebuild Bronze from scratch: `databricks bundle run medallion -t poc --full-refresh-all` (ask first).
+- SQL from a local shell: POST `/api/2.0/sql/statements` on warehouse `697a7fa25568b56f`.
+
+## Conventions
+- New work goes in new schemas (`bronze`, `silver`, `gold`, `governance`, `ml`) under catalog `workspace`.
+  Free Edition may not allow new catalogs.
+- Column names are UPPER_SNAKE_CASE in Silver and Gold. Every Bronze row carries `_SOURCE_SYSTEM`, `_SOURCE_FILE` and `_INGESTED_AT`.
+- Every table and column gets a comment. Stewards approve AI-drafted descriptions.
+- Do not put data files in git. Commit code, configs and docs only.

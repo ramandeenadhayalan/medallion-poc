@@ -1,0 +1,35 @@
+bundle:
+  name: medallion-poc
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog catalog that holds every medallion schema
+    default: workspace
+  source_dir:
+    description: Workspace folder holding the delivered source files (simulates the SFTP drop)
+    default: /Workspace/Users/${workspace.current_user.userName}
+  warehouse_id:
+    description: SQL warehouse for dashboards / SQL tasks
+    lookup:
+      warehouse: Serverless Starter Warehouse
+
+targets:
+  # Personal Free Edition workspace. No `mode: development`, so schema and table names stay exactly as
+  # written (bronze/silver/gold), matching the names used in the board demo.
+  poc:
+    default: true
+    workspace:
+      profile: medallion-poc
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+
+  # Placeholder for the corporate build: same code, different workspace, catalog and identity.
+  # prod:
+  #   mode: production
+  #   workspace:
+  #     host: https://<corporate-workspace>
+  #   variables:
+  #     catalog: edp_prod
+  #     source_dir: /Volumes/edp_prod/landing/sftp

@@ -1,0 +1,13 @@
+# data never goes in git
+*.csv
+*.xlsx
+*.xls
+*.parquet
+data/
+# databricks bundle state / local
+.databricks/
+.venv/
+__pycache__/
+*.pyc
+.env
+.claude/settings.local.json

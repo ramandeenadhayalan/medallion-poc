@@ -1,0 +1,15 @@
+resources:
+  pipelines:
+    medallion:
+      name: medallion-poc | medallion pipeline
+      catalog: ${var.catalog}
+      schema: ${resources.schemas.bronze.name}
+      serverless: true
+      continuous: false
+      channel: CURRENT
+      root_path: ../src/pipelines/medallion
+      libraries:
+        - glob:
+            include: ../src/pipelines/medallion/transformations/**
+      configuration:
+        medallion.catalog: ${var.catalog}

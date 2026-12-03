@@ -1,0 +1,36 @@
+resources:
+  schemas:
+    landing:
+      catalog_name: ${var.catalog}
+      name: landing
+      comment: Landing zone. Vendor files as delivered (raw) plus envelope-stripped CSV ready for ingestion (inbound).
+    bronze:
+      catalog_name: ${var.catalog}
+      name: bronze
+      comment: Bronze zone. Raw, immutable copy of each source feed with source/ingestion metadata. No business logic.
+    silver:
+      catalog_name: ${var.catalog}
+      name: silver
+      comment: Silver zone. Typed, standardised, de-duplicated and DQ-validated conformed data.
+    gold:
+      catalog_name: ${var.catalog}
+      name: gold
+      comment: Gold zone. Business-ready data products for Performance Analytics, Client Reporting and regulatory use.
+    governance:
+      catalog_name: ${var.catalog}
+      name: governance
+      comment: Governance metadata. Business glossary, policies, DQ results and stewardship workflow (Informatica Axon/IDQ replacement).
+
+  volumes:
+    landing_raw:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.landing.name}
+      name: raw
+      volume_type: MANAGED
+      comment: Byte-for-byte archive of every delivered vendor file.
+    landing_inbound:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.landing.name}
+      name: inbound
+      volume_type: MANAGED
+      comment: Envelope-stripped CSV per feed plus _control JSON (header/trailer records) that Auto Loader ingests into Bronze.

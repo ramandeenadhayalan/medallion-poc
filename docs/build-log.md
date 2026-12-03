@@ -1,0 +1,14 @@
+# Build log: AI-assisted delivery evidence
+
+Purpose: record what was built, how long it took with AI assistance, and what a conventional estimate would be.
+This is the basis for extrapolating from a one-person PoC to a commercial build.
+Add an entry per component. Keep the times honest: wall-clock time including review and fixes.
+
+| Date | Phase | Component | Elapsed (AI-assisted) | Conventional estimate* | Notes |
+|---|---|---|---|---|---|
+| 2026-12-03 | 0 | Requirements review (MSc report, architecture), baseline data profiling | ~1 h | 3–5 days | Found 4 defects in the MSc build; restated SecMaster match rate (48.5% → ~88% of securities) |
+| 2026-12-03 | 0 | CLI install, workspace OAuth, Asset Bundle skeleton, 5 schemas + 2 volumes | ~20 min | 2–3 days | One `bundle deploy` creates everything; repeatable in a corporate workspace |
+| 2026-12-03 | 1 | Landing adapter (archive, SOF/EOF envelope, Bloomberg DL parser, report sheets, control JSON) + Bronze Auto Loader pipeline (10 tables) | ~1 h incl. 2 fix iterations | 1–2 weeks | 9 feeds; first-run header-detection issues on S&P/perf sheets found and fixed within the session. Pipeline full refresh runs in about 1 min |
+
+\* Conventional estimates are the author's practitioner judgement for a mid-level data engineer without AI
+assistance, following the firm's usual change process. Get them validated by the engineering lead before the board pack.

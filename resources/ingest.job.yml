@@ -1,0 +1,28 @@
+resources:
+  jobs:
+    medallion_ingest:
+      name: medallion-poc | ingest (landing -> bronze)
+      description: Lands vendor files (simulated SFTP drop) and refreshes the medallion pipeline.
+      tasks:
+        - task_key: land_files
+          spark_python_task:
+            python_file: ../src/landing/land_files.py
+            parameters:
+              - --source-dir
+              - ${var.source_dir}
+              - --catalog
+              - ${var.catalog}
+          environment_key: landing_env
+
+        - task_key: refresh_medallion
+          depends_on:
+            - task_key: land_files
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.medallion.id}
+
+      environments:
+        - environment_key: landing_env
+          spec:
+            environment_version: "3"
+            dependencies:
+              - openpyxl
