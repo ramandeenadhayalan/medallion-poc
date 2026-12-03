@@ -67,6 +67,21 @@ Join key: positions `TNT_SECURITY_CODE` = secmaster `NORTHERN TRUST SECURITY COD
 - Gotcha: never collect data to the driver inside a dataset function (it sees no rows during graph analysis).
   Use applyInPandas, and `cloudpickle.register_pickle_by_value(module)` for lib code used on workers.
 
+## Gold (Phase 3 done)
+- Code: `transformations/gold.py` (same pipeline) and `src/metrics/*.metric_view.sql`, published by job
+  `medallion_metrics` (`databricks bundle run medallion_metrics -t poc`). Metric views are plain views, so they only
+  need re-running when the definition changes.
+- Reporting currency is **GBP**. Accounts have 8 base currencies, so never sum `MARKET_VALUE_BASE` across accounts.
+  `gold.fx_rates` holds rates implied by the custodian's positions; `gold.fx_base_to_gbp` holds GBP per base
+  currency with METHOD (IDENTITY / DIRECT / INVERSE / TRIANGULATED_USD; DKK is triangulated via USD).
+- Market value is a balance. Never sum it across dates: use `IS_LATEST_DATE` or one date. Account coverage grows
+  from 20 accounts (3 Feb) to 92 (24 Feb), so day-on-day AUM growth is mostly onboarding, not performance.
+- Tables: `gold.fct_position` (grain POSITION_KEY, base + GBP), `client_holdings_summary`, `portfolio_exposure`
+  (SCOPE ACCOUNT/FIRM × 5 dimensions), `issuer_concentration`, `fund_benchmark_weights`, `daily_data_coverage`,
+  `governance.pipeline_reconciliation` (Bronze → Silver → Gold rows and MV per date, STATUS TIED/BREAK).
+- Metric view `gold.positions_metrics`: query with `MEASURE()`. Money measures are semi-additive (`last`) on
+  Valuation Date. Gotcha: the SQL task splits on `;` even inside `$$`, so never put a semicolon in the YAML.
+
 ## Conventions
 - New work goes in new schemas (`bronze`, `silver`, `gold`, `governance`, `ml`) under catalog `workspace`.
   Free Edition may not allow new catalogs.

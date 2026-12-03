@@ -53,6 +53,25 @@ Other corrections versus the MSc build:
   positions (Feb 2025). They are a standalone data product, not a reconciliation target. Each report sums to 100%,
   and the Top 20 total (56.69%) matches the report's own fund summary.
 
+## Gold findings (Phase 3, 2026-12-03)
+- **End-to-end reconciliation ties**: 91,482 rows Bronze = Silver (0 quarantined) = Gold, and base market value
+  difference 0.00, on all 16 valuation dates (`governance.pipeline_reconciliation`).
+- **Firm AUM on the latest date (24 Feb 2025) is £18.02bn** across 92 accounts (`gold.positions_metrics`).
+- **The MSc totals mixed currencies and dates.** Summing base market value the MSc way (all dates, 8 base
+  currencies treated as one) gives 755.6bn, about 42× the correct figure. Even one date summed in mixed currencies
+  gives 55.4bn against £18.0bn. The ANOVA and OLS inputs inherit this, so those results need re-running on GBP values.
+- **AUM growth is mostly onboarding**: accounts go from 20 (£7.4bn, 3 Feb) to 92 (£18.0bn, 24 Feb), with the jump
+  from 19 Feb. Board charts must show AUM per account cohort or per like-for-like account set, not raw growth.
+- **FX**: GBP rates for all 8 base currencies were derived from the custodian's own rates. 7 are direct; DKK is
+  triangulated via USD. Rates agree across all positions on a date (0% spread over 2,123 currency pairs), and
+  100% of positions convert to GBP. GBP per USD runs 0.791–0.807 over the period, which is plausible.
+- **Issuer concentration**: the largest "issuer" is *no security master record* (£1.37bn, 7.7% of non-cash AUM,
+  67 accounts). The reference-data gap is the biggest single concentration risk blind spot.
+- **Credit**: only £38m of £18.0bn (0.2% of security positions) carries an S&P rating, because the Bloomberg
+  request covered 27 issuers. Production needs a full-universe ratings request.
+- **DQ warning rate is 100% of positions** on recent dates, driven by the date-format drift and stale security
+  master rules. The warnings are real, but rule-level rates (`governance.dq_scorecard`) are the useful view.
+
 ## Positions control break
 The positions break means either one record was dropped or the SOF header record is missing from the
 delivered file (the security master file has one). Confirm with the data owner whether this is an artefact of
