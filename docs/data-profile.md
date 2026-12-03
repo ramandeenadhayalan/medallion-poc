@@ -28,6 +28,32 @@
 | NT security master | 2,244 | 2,247 (SOF + header + data + EOF) | 2,247 | ✅ reconciles. The vendor counts all lines |
 | NT positions | 91,482 | 91,484 (header + data + EOF, **no SOF record**) | 91,485 | ❌ **break of 1 line** |
 
+## Silver DQ findings (Phase 2, first run 2026-12-03, `governance.dq_scorecard`)
+No rows quarantined: every ERROR rule passes at 100%. Findings are WARN-level, measured and published:
+| Rule | Failed | What it means |
+|---|---|---|
+| POS_DATE_FORMAT_STANDARD | 71,306 / 91,482 | Vendor switched valuation-date format mid-file (`02/03/2025` vs `2/13/2025`) |
+| POS_SECMASTER_FRESH | 44,354 | Security master business date 2024-09-09 is ~5 months older than positions (Feb 2025) |
+| POS_SECMASTER_REFERENCE_FOUND | 5,995 | Non-cash positions with no security master record |
+| POS_FX_CONSISTENT | 1,550 | Base MV ≠ local MV ÷ FX rate (rate quoted local per base) |
+| POS_ISIN_PRESENT_FOR_SECURITIES | 452 | Non-cash positions without an ISIN |
+| POS_PRICE_NON_NEGATIVE | 309 | Negative prices on non-cash instruments (likely derivatives; review) |
+| POS_MATURITY_AFTER_VALUATION | 118 | Positions in instruments already past maturity |
+| SM_ISSUER_PRESENT | 214 / 2,244 | Securities with no issuer name |
+| SP_RATING_CURRENT / SP_BBG_RETURN_OK | 4 / 2 of 27 | Ratings older than 2 years; 2 Bloomberg rows with return code -1 |
+| Top holdings: underweight_section_is_underweight | 19 / 20 | Source report's "Top 20 Underweight" section lists mostly overweight positions |
+| data_dictionary.definition_present | 1 / 39 | A glossary term without a definition |
+
+Other corrections versus the MSc build:
+- **Unrealised P&L** was `LOCAL_MARKET_VALUE − BASE_BOOK_COST`, which mixes currencies. Silver computes base − base.
+- **Ratings matching**: the MSc keyword match applied the rating of *Deutsche Bank AG/Cayman Islands* (a branch) to
+  Deutsche Bank AG positions (90 rows). Silver proposes this as a MEDIUM-confidence BRANCH_TO_PARENT link that is
+  **not applied** until a data steward approves it. IG rows: MSc 146 → Silver 56 (Solvay, Syensqo); SIG 11 (Samsonite).
+- **Performance weights** are for the Global Emerging Markets Equity Fund at 2025-11-30, not the Asia ex-Japan
+  positions (Feb 2025). They are a standalone data product, not a reconciliation target. Each report sums to 100%,
+  and the Top 20 total (56.69%) matches the report's own fund summary.
+
+## Positions control break
 The positions break means either one record was dropped or the SOF header record is missing from the
 delivered file (the security master file has one). Confirm with the data owner whether this is an artefact of
 creating the dummy data. Either way, it is exactly the kind of check that is manual today.

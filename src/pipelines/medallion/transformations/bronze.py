@@ -11,26 +11,10 @@ import re
 from pyspark import pipelines as dp
 from pyspark.sql import functions as F
 
+from medallion_lib.feeds import FEEDS, bronze_table
+
 CATALOG = spark.conf.get("medallion.catalog")
 INBOUND = f"/Volumes/{CATALOG}/landing/inbound"
-
-# (source_system, feed) -> table comment
-FEEDS = {
-    ("northern_trust", "positions"):
-        "Northern Trust daily positions/holdings extract (custodian/middle-office feed). Raw, as delivered.",
-    ("northern_trust", "security_master"):
-        "Northern Trust asset reference (security master) extract NT_ASSETREFERENCE. Raw, as delivered.",
-    ("bloomberg", "sp_ratings"):
-        "Bloomberg S&P credit risk extract (issuer/instrument ratings), full vendor sheet. Raw, as delivered.",
-    ("bloomberg", "sp_ratings_msc_subset"):
-        "27-issuer S&P ratings subset used in the MSc baseline. Kept for comparison only.",
-    ("fh_performance", "weights_asset"): "Performance weights by asset class (November 2025). Raw, as delivered.",
-    ("fh_performance", "weights_sector"): "Performance weights by sector (November 2025). Raw, as delivered.",
-    ("fh_performance", "weights_country"): "Performance weights by country (November 2025). Raw, as delivered.",
-    ("fh_performance", "weights_region"): "Performance weights by region (November 2025). Raw, as delivered.",
-    ("fh_data_office", "data_dictionary"):
-        "Positions data dictionary maintained by the Data Office. Seed for the business glossary.",
-}
 
 
 def snake(name: str) -> str:
@@ -61,7 +45,7 @@ def lineage_columns(source_system: str):
 
 def define_bronze(source_system: str, feed: str, comment: str):
     @dp.table(
-        name=f"{source_system}_{feed}",
+        name=bronze_table(source_system, feed),
         comment=comment,
         table_properties={"quality": "bronze", "source_system": source_system},
     )

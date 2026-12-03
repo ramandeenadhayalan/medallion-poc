@@ -50,6 +50,23 @@ Join key: positions `TNT_SECURITY_CODE` = secmaster `NORTHERN TRUST SECURITY COD
   Rebuild Bronze from scratch: `databricks bundle run medallion -t poc --full-refresh-all` (ask first).
 - SQL from a local shell: POST `/api/2.0/sql/statements` on warehouse `697a7fa25568b56f`.
 
+## Silver (Phase 2 done)
+- Code: `src/pipelines/medallion/medallion_lib/` holds `dq.py` (Rule, tag, expectations), `rules.py` (the catalogue,
+  edit here), `silver.py` (typing, issuer_key, rating_bucket, publish_with_quarantine), `reports.py` (perf report
+  parser) and `feeds.py`. Transformations are `silver_reference.py`, `silver_positions.py`, `silver_operations.py`
+  and `governance_dq.py`.
+- Pattern: `<entity>_typed` temp view (typed + `_DQ_ERRORS/_DQ_WARNINGS/_DQ_STATUS`) feeds `silver.<entity>` and
+  `silver.<entity>_quarantine`. ERROR means quarantine, WARN means publish and measure.
+- Tables: `silver.positions` (POSITION_KEY, DECIMAL amounts, SM_* enrichment, SP_RATING_BUCKET),
+  `security_master`, `sp_ratings`, `issuer_rating_xref` (only APPLIED = HIGH confidence links are used),
+  `feed_reconciliation`, `performance_weights`, `performance_top_holdings`, `performance_fund_summary`, `data_dictionary`,
+  `governance.dq_rules`, `governance.dq_scorecard`.
+- Per-run expectation metrics: `event_log('<pipeline id>')`, details:flow_progress.data_quality.expectations.
+- Pipeline id: `6594499c-4f9f-4c3a-92cd-488d69619dd5`. Failed updates auto-retry (non-dev mode). If `bundle run`
+  says an update is active, wait for it.
+- Gotcha: never collect data to the driver inside a dataset function (it sees no rows during graph analysis).
+  Use applyInPandas, and `cloudpickle.register_pickle_by_value(module)` for lib code used on workers.
+
 ## Conventions
 - New work goes in new schemas (`bronze`, `silver`, `gold`, `governance`, `ml`) under catalog `workspace`.
   Free Edition may not allow new catalogs.

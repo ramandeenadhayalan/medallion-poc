@@ -10,5 +10,7 @@ Add an entry per component. Keep the times honest: wall-clock time including rev
 | 2026-12-03 | 0 | CLI install, workspace OAuth, Asset Bundle skeleton, 5 schemas + 2 volumes | ~20 min | 2–3 days | One `bundle deploy` creates everything; repeatable in a corporate workspace |
 | 2026-12-03 | 1 | Landing adapter (archive, SOF/EOF envelope, Bloomberg DL parser, report sheets, control JSON) + Bronze Auto Loader pipeline (10 tables) | ~1 h incl. 2 fix iterations | 1–2 weeks | 9 feeds; first-run header-detection issues on S&P/perf sheets found and fixed within the session. Pipeline full refresh runs in about 1 min |
 
+| 2026-12-03 | 2 | Silver: DQ rule registry (25 rules as code), quarantine pattern, typed/conformed positions + security master + ratings, issuer cross-reference with steward gating, file reconciliation, report parser for 4 performance sheets, data dictionary, governance.dq_rules + dq_scorecard | ~1.5 h incl. 2 fix iterations | 3–4 weeks | 12 Silver/governance tables. Found 6 new data issues (date-format drift, stale reference data, FX breaks, report section inconsistency, missing definition, MSc P&L currency mix) |
+
 \* Conventional estimates are the author's practitioner judgement for a mid-level data engineer without AI
 assistance, following the firm's usual change process. Get them validated by the engineering lead before the board pack.
