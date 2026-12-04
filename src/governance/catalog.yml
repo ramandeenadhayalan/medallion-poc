@@ -1,0 +1,137 @@
+# Governance catalogue as code: the in-house replacement for Informatica Axon.
+# Reviewed through git (pull request = change control), applied by the `medallion_governance` job, and read by the
+# Governance Portal (Phase 5). Roles, not people: map roles to named individuals in a corporate deployment.
+
+governed_tags:
+  data_classification:
+    description: Information classification (firm Information Classification Policy). Drives masking policies.
+    values: [public, internal, confidential, restricted]
+  data_domain:
+    description: Business data domain that owns the asset.
+    values: [positions, reference_data, credit_ratings, performance, data_quality, governance, fx]
+  medallion_layer:
+    description: Medallion zone of the asset.
+    values: [landing, bronze, silver, gold, governance]
+  licensed_source:
+    description: Third-party vendor whose licence terms restrict use and redistribution of this data.
+    values: [bloomberg, northern_trust, none]
+
+groups:
+  data_stewards: Approve AI-drafted metadata, issuer links and certifications.
+  client_data_readers: May see client identifiers in clear. Everyone else sees a consistent pseudonym.
+
+roles:
+  data_owner: Head of Investment Data, Global Data Office
+  positions_steward: Positions Data Steward
+  reference_steward: Reference Data Steward
+  performance_steward: Performance Data Steward
+  dq_lead: Data Quality Lead
+
+# Data products. `match` is a table name pattern within the schema (* wildcard).
+data_products:
+  - {schema: bronze, match: "northern_trust_*", domain: positions, classification: confidential, licensed_source: northern_trust, steward: positions_steward, certified: false, purpose: Raw custodian deliveries, replayable audit copy}
+  - {schema: bronze, match: "bloomberg_*", domain: credit_ratings, classification: restricted, licensed_source: bloomberg, steward: reference_steward, certified: false, purpose: Raw Bloomberg Data License reply}
+  - {schema: bronze, match: "fh_performance_*", domain: performance, classification: internal, licensed_source: none, steward: performance_steward, certified: false, purpose: Raw performance report sheets}
+  - {schema: bronze, match: "fh_data_office_*", domain: governance, classification: internal, licensed_source: none, steward: positions_steward, certified: false, purpose: Raw data dictionary}
+  - {schema: bronze, match: "feed_control", domain: data_quality, classification: internal, licensed_source: none, steward: dq_lead, certified: false, purpose: Vendor file envelope and control totals}
+  - {schema: silver, match: "positions*", domain: positions, classification: confidential, licensed_source: northern_trust, steward: positions_steward, certified: false, purpose: Typed, validated and enriched custodian positions}
+  - {schema: silver, match: "security_master*", domain: reference_data, classification: internal, licensed_source: northern_trust, steward: reference_steward, certified: false, purpose: Conformed security reference data}
+  - {schema: silver, match: "sp_ratings*", domain: credit_ratings, classification: restricted, licensed_source: bloomberg, steward: reference_steward, certified: false, purpose: S&P issuer ratings via Bloomberg}
+  - {schema: silver, match: "issuer_rating_xref", domain: credit_ratings, classification: internal, licensed_source: bloomberg, steward: reference_steward, certified: false, purpose: Steward-gated issuer to rated-entity links}
+  - {schema: silver, match: "feed_reconciliation", domain: data_quality, classification: internal, licensed_source: none, steward: dq_lead, certified: false, purpose: Automated vendor file controls}
+  - {schema: silver, match: "performance_*", domain: performance, classification: internal, licensed_source: none, steward: performance_steward, certified: false, purpose: Parsed fund vs benchmark reports}
+  - {schema: silver, match: "data_dictionary", domain: governance, classification: internal, licensed_source: none, steward: positions_steward, certified: false, purpose: Seed business glossary}
+  - {schema: gold, match: "fct_position", domain: positions, classification: confidential, licensed_source: northern_trust, steward: positions_steward, certified: true, purpose: Position fact in base and GBP, the single source for holdings and AUM}
+  - {schema: gold, match: "client_holdings_summary", domain: positions, classification: confidential, licensed_source: northern_trust, steward: positions_steward, certified: true, purpose: Client Reporting holdings by asset class}
+  - {schema: gold, match: "portfolio_exposure", domain: positions, classification: confidential, licensed_source: northern_trust, steward: positions_steward, certified: true, purpose: Performance Analytics exposures}
+  - {schema: gold, match: "issuer_concentration", domain: positions, classification: internal, licensed_source: bloomberg, steward: reference_steward, certified: true, purpose: Issuer concentration and credit quality}
+  - {schema: gold, match: "fund_benchmark_weights", domain: performance, classification: internal, licensed_source: none, steward: performance_steward, certified: true, purpose: Fund vs benchmark active weights}
+  - {schema: gold, match: "daily_data_coverage", domain: data_quality, classification: internal, licensed_source: none, steward: dq_lead, certified: true, purpose: Data trust KPIs per valuation date}
+  - {schema: gold, match: "fx_*", domain: fx, classification: internal, licensed_source: northern_trust, steward: positions_steward, certified: true, purpose: FX rates implied by custodian positions}
+  - {schema: gold, match: "positions_metrics", domain: positions, classification: confidential, licensed_source: northern_trust, steward: positions_steward, certified: true, purpose: Certified AUM, cost and P&L metric definitions}
+  - {schema: governance, match: "*", domain: governance, classification: internal, licensed_source: none, steward: dq_lead, certified: false, purpose: Governance metadata, DQ results and controls}
+
+# Columns that identify a client, an account or a client transaction. Tagged confidential wherever they appear
+# (bronze, silver, gold), which brings them under the client-identifier masking policy automatically.
+confidential_columns: [CLIENT_ACCOUNT_CODE, NT_ACCOUNT_CODE, CLIENT_SECURITY_CODE, PORTFOLIO_ALLOCATION_REF, NT_TRANSACTION_REF, CONTRACT_ID]
+
+# Standard descriptions for technical columns (proposed like any other description; stewards still approve).
+standard_columns:
+  _SOURCE_SYSTEM: Source system that delivered the record (lineage).
+  _SOURCE_FILE: Landed file the record was read from (lineage).
+  _INGESTED_AT: Timestamp when the record was ingested into Bronze (lineage).
+  _FILE_MODIFIED_AT: Modification time of the landed file (lineage).
+  _RESCUED_DATA: Values that did not fit the expected schema, kept rather than dropped.
+  SOURCE_ROW_NUMBER: Line number of the record in the delivered vendor file, for tracing back to the source.
+  POSITION_KEY: Surrogate key of a position (SHA-256 of valuation date, accounts, security, allocation, transaction and contract references).
+  IS_LATEST_DATE: True for rows on the latest valuation date in the data set. Use it to avoid summing balances across dates.
+  DQ_STATUS: Data quality outcome of the row (PASSED or PASSED_WITH_WARNINGS). Quarantined rows never reach Silver or Gold.
+  DQ_WARNINGS: Identifiers of the WARN-level data quality rules this row failed (see governance.dq_rules).
+
+# Curated business terms, in addition to the Data Office data dictionary loaded in Silver.
+glossary:
+  - {term: Assets Under Management (AUM), definition: "Total market value of client holdings at a valuation date, in GBP reporting currency. A point-in-time balance: never summed across dates.", columns: [MARKET_VALUE_GBP], metric: Market Value GBP}
+  - {term: Base Currency, definition: "The currency in which a client account is valued and reported by the custodian.", columns: [BASE_CURRENCY]}
+  - {term: Reporting Currency, definition: "GBP. All firm-level totals are converted from each account's base currency to GBP using rates implied by the custodian.", columns: [GBP_PER_BASE]}
+  - {term: Unrealised P&L, definition: "Market value minus book cost, both in the same currency.", columns: [UNREALISED_PNL_BASE, UNREALISED_PNL_GBP], metric: Unrealised PnL GBP}
+  - {term: Book Cost, definition: "Cost of acquiring a holding as recorded by the custodian.", columns: [BOOK_COST_BASE, BOOK_COST_GBP, LOCAL_BOOK_COST, BASE_BOOK_COST], metric: Book Cost GBP}
+  - {term: Valuation Date, definition: "Business date at which the custodian values a position.", columns: [VALUATION_DATE]}
+  - {term: Credit Rating Bucket, definition: "S&P long-term issuer rating grouped as IG (BBB- and above), SIG (below BBB-), DEFAULT (SD, D) or NR (not rated).", columns: [SP_RATING_BUCKET]}
+  - {term: Country of Exposure, definition: "Country whose economic risk a security carries, from the security master, falling back to listing country.", columns: [EXPOSURE_COUNTRY, SM_COUNTRY_OF_EXPOSURE]}
+  - {term: Security Master, definition: "The custodian's reference record for each security, keyed by Northern Trust security code.", columns: [SECMASTER_MATCHED]}
+  - {term: Active Weight, definition: "Fund weight minus benchmark weight, in percentage points.", columns: [ACTIVE_WEIGHT_PCT, RELATIVE_WEIGHT_PCT]}
+  - {term: Data Quarantine, definition: "Holding area for records failing an ERROR-level data quality rule. They are excluded from Silver and Gold until fixed at source."}
+
+# Policies and the controls that evidence them. Each control's metric_sql returns one number named `value`;
+# pass_when is the condition on it. {catalog} is substituted at run time. Evaluated by the governance job into
+# governance.policy_compliance.
+policies:
+  - id: POL-DQ
+    name: Data Quality Policy
+    category: Data Quality
+    owner: dq_lead
+    regulation: "BCBS 239 Principles 3-6 (accuracy, completeness, timeliness); FCA SYSC 9 records"
+    statement: Data used for client reporting and analytics is validated against registered rules. Failing records are quarantined, not silently corrected, and every breach is measured.
+    controls:
+      - {id: DQ-01, name: No records fail ERROR-level rules, metric_sql: "SELECT coalesce(sum(ROWS_FAILED),0) AS value FROM {catalog}.governance.dq_scorecard WHERE SEVERITY = 'ERROR'", pass_when: "= 0", evidence: governance.dq_scorecard}
+      - {id: DQ-02, name: Bronze to Silver to Gold reconciliation ties on every date, metric_sql: "SELECT count_if(STATUS <> 'TIED') AS value FROM {catalog}.governance.pipeline_reconciliation", pass_when: "= 0", evidence: governance.pipeline_reconciliation}
+      - {id: DQ-03, name: Vendor file control totals reconcile, metric_sql: "SELECT count_if(CONTROL_STATUS = 'BREAK') AS value FROM {catalog}.silver.feed_reconciliation", pass_when: "= 0", evidence: silver.feed_reconciliation}
+      - {id: DQ-04, name: Security positions with reference data (pct), metric_sql: "SELECT SECMASTER_COVERAGE_PCT AS value FROM {catalog}.gold.daily_data_coverage WHERE IS_LATEST_DATE", pass_when: ">= 95", evidence: gold.daily_data_coverage}
+      - {id: DQ-05, name: Security master age in days at latest valuation date, metric_sql: "SELECT datediff(max(p.VALUATION_DATE), max(s.BUSINESS_DATE)) AS value FROM {catalog}.silver.positions p CROSS JOIN {catalog}.silver.security_master s", pass_when: "<= 31", evidence: silver.security_master}
+  - id: POL-CLS
+    name: Information Classification and Handling Policy
+    category: Privacy and Access
+    owner: data_owner
+    regulation: "UK GDPR Art. 5(1)(f), Art. 32; FCA SYSC 3.2 systems and controls"
+    statement: Every data asset carries a classification. Client identifiers are confidential and are shown only to approved roles; all others see a consistent pseudonym.
+    controls:
+      - {id: CLS-01, name: Silver and Gold tables without a classification, metric_sql: "SELECT count(*) AS value FROM {catalog}.information_schema.tables t WHERE t.table_schema IN ('silver','gold') AND left(t.table_name, 2) <> '__' AND NOT EXISTS (SELECT 1 FROM {catalog}.information_schema.table_tags g WHERE g.schema_name = t.table_schema AND g.table_name = t.table_name AND g.tag_name = 'data_classification')", pass_when: "= 0", evidence: information_schema.table_tags}
+      - {id: CLS-02, name: Client identifier columns not tagged confidential, metric_sql: "SELECT count(*) AS value FROM {catalog}.information_schema.columns c WHERE c.table_schema IN ('bronze','silver','gold') AND c.column_name IN ('CLIENT_ACCOUNT_CODE','NT_ACCOUNT_CODE','CLIENT_SECURITY_CODE','PORTFOLIO_ALLOCATION_REF','NT_TRANSACTION_REF','CONTRACT_ID') AND NOT EXISTS (SELECT 1 FROM {catalog}.information_schema.column_tags g WHERE g.schema_name = c.table_schema AND g.table_name = c.table_name AND g.column_name = c.column_name AND g.tag_name = 'data_classification' AND g.tag_value = 'confidential')", pass_when: "= 0", evidence: information_schema.column_tags}
+      - {id: CLS-03, name: Client identifier masking policies in force (schemas covered), metric_sql: "SELECT {masking_policy_count} AS value", pass_when: ">= 3", evidence: SHOW POLICIES}
+  - id: POL-META
+    name: Metadata and Stewardship Policy
+    category: Metadata
+    owner: data_owner
+    regulation: "BCBS 239 Principle 2 (data architecture, dictionaries); DAMA-DMBOK metadata management"
+    statement: Every Silver and Gold column has a business description approved by a named data steward. AI may draft descriptions; nothing AI-drafted is published without steward approval.
+    controls:
+      - {id: META-01, name: Silver and Gold columns with an approved description (pct), metric_sql: "SELECT round(100 * avg(CASE WHEN STEWARD_STATUS = 'APPROVED' THEN 1 ELSE 0 END), 1) AS value FROM {catalog}.governance.column_descriptions", pass_when: ">= 95", evidence: governance.column_descriptions}
+      - {id: META-02, name: Descriptions published without steward approval, metric_sql: "SELECT count(*) AS value FROM {catalog}.governance.column_descriptions WHERE APPLIED_AT IS NOT NULL AND STEWARD_STATUS <> 'APPROVED'", pass_when: "= 0", evidence: governance.steward_decisions}
+      - {id: META-03, name: Data products without an owner and steward, metric_sql: "SELECT count_if(OWNER IS NULL OR STEWARD IS NULL) AS value FROM {catalog}.governance.data_products", pass_when: "= 0", evidence: governance.data_products}
+  - id: POL-REF
+    name: Reference and Vendor Data Policy
+    category: Reference Data
+    owner: reference_steward
+    regulation: "Vendor licence terms (Bloomberg Data License); BCBS 239 Principle 3"
+    statement: Licensed vendor data is tagged with its licence source. Links between internal and vendor entities that are not exact matches need steward approval before use.
+    controls:
+      - {id: REF-01, name: Unapproved MEDIUM-confidence issuer links applied, metric_sql: "SELECT count_if(APPLIED AND MATCH_CONFIDENCE <> 'HIGH' AND STEWARD_STATUS <> 'APPROVED') AS value FROM {catalog}.silver.issuer_rating_xref", pass_when: "= 0", evidence: silver.issuer_rating_xref}
+      - {id: REF-02, name: Bloomberg-sourced tables without a licence tag, metric_sql: "SELECT count(*) AS value FROM {catalog}.information_schema.tables t WHERE t.table_schema IN ('bronze','silver') AND (t.table_name LIKE 'bloomberg%' OR t.table_name LIKE 'sp_ratings%') AND NOT EXISTS (SELECT 1 FROM {catalog}.information_schema.table_tags g WHERE g.schema_name = t.table_schema AND g.table_name = t.table_name AND g.tag_name = 'licensed_source' AND g.tag_value = 'bloomberg')", pass_when: "= 0", evidence: information_schema.table_tags}
+  - id: POL-LIN
+    name: Lineage and Change Control Policy
+    category: Lineage
+    owner: data_owner
+    regulation: "BCBS 239 Principle 6 (adaptability) and 2; FCA SYSC 8 operational resilience"
+    statement: Every Gold data product has system-captured lineage to its sources, and all pipeline code is deployed from version control.
+    controls:
+      - {id: LIN-01, name: Gold tables without captured upstream lineage, metric_sql: "SELECT count(*) AS value FROM {catalog}.information_schema.tables t WHERE t.table_schema = 'gold' AND t.table_type <> 'METRIC_VIEW' AND left(t.table_name, 2) <> '__' AND NOT EXISTS (SELECT 1 FROM system.access.table_lineage l WHERE l.target_table_full_name = concat('{catalog}.gold.', t.table_name))", pass_when: "= 0", evidence: system.access.table_lineage}

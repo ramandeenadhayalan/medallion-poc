@@ -1,0 +1,44 @@
+resources:
+  jobs:
+    medallion_governance:
+      name: medallion-poc | governance (catalogue, access, stewardship, controls)
+      description: >
+        Applies src/governance/catalog.yml to Unity Catalog: governed tags, data products, glossary, policies,
+        tag-driven masking, lineage and audit views, AI-drafted column descriptions (published only after steward
+        approval) and policy control evaluation. The in-house replacement for Informatica Axon and EDC.
+      tasks:
+        - task_key: bootstrap
+          spark_python_task:
+            python_file: ../src/governance/governance_job.py
+            parameters: [--step, bootstrap, --catalog, "${var.catalog}", --catalog-file, "${workspace.file_path}/src/governance/catalog.yml"]
+          environment_key: gov_env
+        - task_key: catalog
+          depends_on: [{task_key: bootstrap}]
+          spark_python_task:
+            python_file: ../src/governance/governance_job.py
+            parameters: [--step, catalog, --catalog, "${var.catalog}", --catalog-file, "${workspace.file_path}/src/governance/catalog.yml"]
+          environment_key: gov_env
+        - task_key: access
+          depends_on: [{task_key: catalog}]
+          spark_python_task:
+            python_file: ../src/governance/governance_job.py
+            parameters: [--step, access, --catalog, "${var.catalog}", --catalog-file, "${workspace.file_path}/src/governance/catalog.yml"]
+          environment_key: gov_env
+        - task_key: draft_descriptions
+          depends_on: [{task_key: catalog}]
+          spark_python_task:
+            python_file: ../src/governance/governance_job.py
+            parameters: [--step, draft, --catalog, "${var.catalog}", --catalog-file, "${workspace.file_path}/src/governance/catalog.yml"]
+          environment_key: gov_env
+        - task_key: apply_and_evaluate
+          depends_on: [{task_key: access}, {task_key: draft_descriptions}]
+          spark_python_task:
+            python_file: ../src/governance/governance_job.py
+            parameters: [--step, apply, --catalog, "${var.catalog}", --catalog-file, "${workspace.file_path}/src/governance/catalog.yml"]
+          environment_key: gov_env
+      environments:
+        - environment_key: gov_env
+          spec:
+            environment_version: "3"
+            dependencies:
+              - pyyaml

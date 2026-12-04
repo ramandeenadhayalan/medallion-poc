@@ -82,6 +82,30 @@ Join key: positions `TNT_SECURITY_CODE` = secmaster `NORTHERN TRUST SECURITY COD
 - Metric view `gold.positions_metrics`: query with `MEASURE()`. Money measures are semi-additive (`last`) on
   Valuation Date. Gotcha: the SQL task splits on `;` even inside `$$`, so never put a semicolon in the YAML.
 
+## Governance (Phase 4 done)
+- Source of truth: `src/governance/catalog.yml` (governed tags, groups, roles, data products, confidential columns,
+  standard column descriptions, glossary, policies and controls). Change it via git, then run job
+  `medallion_governance` (also the last task of `medallion_ingest`). Code: `src/governance/governance_job.py`,
+  steps bootstrap → catalog → access + draft → apply.
+- Governed tags: `data_classification` (public/internal/confidential/restricted), `data_domain`, `medallion_layer`,
+  `licensed_source`; plain tags `data_owner`, `data_steward`; `system.certification_status=certified` on Gold.
+- Masking: ABAC policy `mask_client_identifiers` on schemas bronze, silver and gold masks every column tagged
+  `data_classification=confidential` with `governance.mask_client_identifier` (clear for group `client_data_readers`,
+  else `CLIENT-<sha8>` pseudonym). Group changes take ~3 min to reach SQL. Policies need account-level principals,
+  so the group check lives inside the function and the policy targets `account users`.
+- Stewardship: `governance.steward_decisions` is an append-only log (SUBJECT_TYPE COLUMN_DESCRIPTION /
+  ISSUER_RATING_LINK). Latest decision per subject wins. `silver.issuer_rating_xref` reads it (HIGH confidence
+  auto-applies unless REJECTED; others need APPROVED). The table must exist before the pipeline runs (bootstrap creates it).
+- Descriptions: the `draft` step asks `databricks-gpt-oss-120b` (ai_query) for one description per data element
+  (column name) in Silver/Gold → `governance.column_proposals`. `governance.column_descriptions` joins the latest
+  decision. Only APPROVED text is published as UC column comments (`apply`). Reviews are kept in
+  `src/governance/review/`.
+- Controls: `governance.policy_controls` (metric SQL + target) evaluated each run into `policy_compliance_history`;
+  `governance.policy_compliance` is the latest result. Lineage and audit views: `lineage_table_edges`,
+  `lineage_column_edges`, `confidential_data_access`.
+- Gotchas: tags/comments on pipeline MVs survive refreshes. Exclude Databricks internal `__materialization_*`
+  tables and `__enzyme__*` columns from any information_schema query. Spark inline VALUES cannot call uuid().
+
 ## Conventions
 - New work goes in new schemas (`bronze`, `silver`, `gold`, `governance`, `ml`) under catalog `workspace`.
   Free Edition may not allow new catalogs.

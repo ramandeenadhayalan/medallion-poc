@@ -72,6 +72,22 @@ Other corrections versus the MSc build:
 - **DQ warning rate is 100% of positions** on recent dates, driven by the date-format drift and stale security
   master rules. The warnings are real, but rule-level rates (`governance.dq_scorecard`) are the useful view.
 
+## Governance findings (Phase 4, 2026-12-04)
+- **Policy controls**: 14 automated controls across 5 policies (`governance.policy_compliance`). The ones that
+  fail are real data issues, not build gaps: the vendor control break (DQ-03), 84% reference-data coverage against
+  a 95% target (DQ-04), and a security master 168 days older than the positions (DQ-05).
+- **Masking**: client identifiers (6 column types, every layer) are pseudonymised for anyone outside
+  `client_data_readers`. Pseudonyms are consistent, so counts and joins still work (92 accounts, £18.02bn
+  unchanged when masked). The untagged MSc baseline table is not masked, which shows why classification must be
+  automatic rather than manual.
+- **AI-drafted metadata**: in a side-by-side test on known-tricky columns, Llama 4 Maverick invented meanings
+  (e.g. "mid-price/bid-price"), Llama 3.3 70B echoed column names, and gpt-oss-120b flagged what it did not know.
+  With gpt-oss-120b, 118 of 182 drafts (65%) were accepted as written. The 64 edits were mostly currency
+  (base amounts described as GBP, the same confusion behind the MSc totals), the FX quoting convention and
+  percent vs fraction. Lesson for the board: AI removes most of the typing, and steward review remains essential.
+- **Steward decision**: the Deutsche Bank AG / Cayman Islands branch rating link was REJECTED, so the MSc's
+  misapplied rating can no longer reappear.
+
 ## Positions control break
 The positions break means either one record was dropped or the SOF header record is missing from the
 delivered file (the security master file has one). Confirm with the data owner whether this is an artefact of

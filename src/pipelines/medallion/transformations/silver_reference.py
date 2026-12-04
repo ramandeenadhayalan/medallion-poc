@@ -115,6 +115,20 @@ def issuer_rating_xref():
          .withColumn("MATCH_CONFIDENCE", F.when(F.col("IS_BRANCH_ENTITY"), "MEDIUM").otherwise("HIGH"))
          .withColumn("_rk", F.row_number().over(
              Window.partitionBy("ISSUER_KEY").orderBy(F.col("IS_BRANCH_ENTITY"), F.col("BBG_COMPANY_ID")))))
+    # Steward decisions (governance.steward_decisions, latest per link) gate what is applied:
+    # HIGH confidence is applied unless REJECTED; anything else only once APPROVED.
+    decisions = (spark.read.table(f"{CATALOG}.governance.steward_decisions")
+                 .filter("SUBJECT_TYPE = 'ISSUER_RATING_LINK'")
+                 .withColumn("_dk", F.row_number().over(Window.partitionBy("SUBJECT_ID").orderBy(F.desc("DECIDED_AT"))))
+                 .filter("_dk = 1")
+                 .select(F.col("SUBJECT_ID").alias("LINK_ID"), F.col("DECISION").alias("_DECISION"),
+                         F.col("DECIDED_BY").alias("STEWARD_DECIDED_BY"), F.col("DECIDED_AT").alias("STEWARD_DECIDED_AT")))
     return (m.filter("_rk = 1").drop("_rk", "IS_BRANCH_ENTITY")
-             .withColumn("STEWARD_STATUS", F.lit("PROPOSED"))
-             .withColumn("APPLIED", F.col("MATCH_CONFIDENCE") == "HIGH"))
+             .withColumn("LINK_ID", F.concat_ws("|", "ISSUER_KEY", "BBG_COMPANY_ID"))
+             .join(decisions, "LINK_ID", "left")
+             .withColumn("STEWARD_STATUS", F.coalesce(F.col("_DECISION"),
+                                                      F.when(F.col("MATCH_CONFIDENCE") == "HIGH", "AUTO_APPROVED")
+                                                      .otherwise("PROPOSED")))
+             .withColumn("APPLIED", F.when(F.col("MATCH_CONFIDENCE") == "HIGH", F.col("STEWARD_STATUS") != "REJECTED")
+                         .otherwise(F.col("STEWARD_STATUS") == "APPROVED"))
+             .drop("_DECISION"))

@@ -20,6 +20,12 @@ resources:
           pipeline_task:
             pipeline_id: ${resources.pipelines.medallion.id}
 
+        - task_key: governance
+          depends_on:
+            - task_key: refresh_medallion
+          run_job_task:
+            job_id: ${resources.jobs.medallion_governance.id}
+
       environments:
         - environment_key: landing_env
           spec:
