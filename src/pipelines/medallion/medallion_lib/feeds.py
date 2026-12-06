@@ -5,7 +5,7 @@ FEEDS = {
     ("northern_trust", "positions"):
         "Northern Trust daily positions/holdings extract (custodian/middle-office feed). Raw, as delivered.",
     ("northern_trust", "security_master"):
-        "Northern Trust asset reference (security master) extract NT_ASSETREFERENCE. Raw, as delivered.",
+        "Northern Trust asset reference (security master) extract. Raw, as delivered.",
     ("bloomberg", "sp_ratings"):
         "Bloomberg Data License getdata reply: S&P issuer credit ratings (151 fields). Raw, as delivered.",
     ("bloomberg", "sp_ratings_msc_subset"):

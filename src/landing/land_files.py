@@ -17,6 +17,7 @@ File names carry a content hash, so re-running with unchanged files is idempoten
 import argparse
 import csv
 import datetime as dt
+import glob
 import hashlib
 import json
 import os
@@ -36,19 +37,31 @@ PERF_FILE = "Performance Weights - November 2025.xlsx"
 #   "bbg_dl"      - Bloomberg Data License reply file: START-OF-FILE, header params (KEY=VALUE),
 #                   START-OF-FIELDS .. END-OF-FIELDS (field list), START-OF-DATA .. END-OF-DATA
 #                   (SECURITY | RCODE | NFIELDS | values...), END-OF-FILE
-# source_system, feed, relative path under source_dir, file type, sheet (xlsx only), header mode
+# source_system, feed, relative path under source_dir, file type, sheet (xlsx only), header mode.
+# A path may be a glob pattern that must match exactly one file, so firm-specific vendor file names stay out of code.
 FEEDS = [
     ("northern_trust", "positions", "Python Code - Original/BACKDATED_POSITIONS.csv", "csv", None, "auto"),
     ("northern_trust", "security_master",
-     "Security Master file for DAP analysis - NT_ASSETREFERENCE.xlsx", "xlsx", 0, "auto"),
+     "Security Master file for DAP analysis - NT_*ASSETREFERENCE.xlsx", "xlsx", 0, "auto"),
     ("bloomberg", "sp_ratings", SP_FILE, "xlsx", "20231212_000050_credit_risk_sp", "bbg_dl"),
     ("bloomberg", "sp_ratings_msc_subset", SP_FILE, "xlsx", "Sheet1", "auto"),
     ("fh_performance", "weights_asset", PERF_FILE, "xlsx", "Performance Weights - Asset", "none"),
     ("fh_performance", "weights_sector", PERF_FILE, "xlsx", "Performance Weights - Sector", "none"),
     ("fh_performance", "weights_country", PERF_FILE, "xlsx", "Performance Weights - Country", "none"),
     ("fh_performance", "weights_region", PERF_FILE, "xlsx", "Performance Weights - Region", "none"),
-    ("fh_data_office", "data_dictionary", "POSITIONS_Analysis.xlsx", "xlsx", "Data Dictionary", "auto"),
+    ("fh_data_office", "data_dictionary", "*POSITIONS_Analysis.xlsx", "xlsx", "Data Dictionary", "auto"),
 ]
+
+
+def resolve(source_dir, rel):
+    """Return the delivered file for a FEEDS path; glob patterns must match exactly one file."""
+    path = os.path.join(source_dir, rel)
+    if not any(ch in rel for ch in "*?["):
+        return path
+    hits = glob.glob(path)
+    if len(hits) != 1:
+        raise FileNotFoundError(f"expected exactly one file matching {rel!r} in {source_dir}, found {len(hits)}")
+    return hits[0]
 
 
 def sha256(path):
@@ -169,7 +182,7 @@ def main():
     os.makedirs(f"{inbound_root}/_control", exist_ok=True)
 
     for source, feed, rel, ftype, sheet, mode in FEEDS:
-        src = os.path.join(a.source_dir, rel)
+        src = resolve(a.source_dir, rel)
         digest = sha256(src)
         tag = digest[:12]
 

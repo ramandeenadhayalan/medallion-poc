@@ -32,9 +32,10 @@ The MSc baseline tables in `workspace.default` are **read-only baseline. Never m
 | `gold_regression_results` | 39,334 | OLS outputs |
 
 Source files live in the user's workspace home `/Users/<user>/`: `S&P - Ratings file for DAP project.xlsx`,
-`Security Master file for DAP analysis - NT_ASSETREFERENCE.xlsx`, `Performance Weights - November 2025.xlsx`,
-`POSITIONS_Analysis.xlsx`, `Python Code - Original/BACKDATED_POSITIONS.csv`, plus the MSc notebooks
-(`Python Code - Original/`, `Python code - Amended/`).
+`Security Master file for DAP analysis - NT_*ASSETREFERENCE.xlsx`, `Performance Weights - November 2025.xlsx`,
+`*POSITIONS_Analysis.xlsx`, `Python Code - Original/BACKDATED_POSITIONS.csv`, plus the MSc notebooks
+(`Python Code - Original/`, `Python code - Amended/`). `land_files.py` resolves the `*` patterns, which must match
+exactly one file, so firm-specific file names stay out of the repo.
 
 Join key: positions `TNT_SECURITY_CODE` = secmaster `NORTHERN TRUST SECURITY CODE`.
 
