@@ -1,4 +1,4 @@
-# medallion-poc
+# Medallion Architecture - Proof of Concept (PoC)
 
 A proof of concept for a unified Enterprise Data Platform on Databricks, built as a Medallion
 architecture governed by Unity Catalog. It is designed to replace the on-prem Informatica governance stack
