@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Governance Portal</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<aside id="side">
+  <a class="brand" href="#/map"><img src="/static/icon.svg" alt="" width="32" height="32"><span><b>Global Data Office</b><small>Governance Portal</small></span></a>
+  <nav id="nav" aria-label="Main"></nav>
+  <p class="foot">Reads Unity Catalog live.<br><button class="link" id="refresh">Refresh data</button></p>
+</aside>
+<div id="shell">
+  <header>
+    <div class="search" role="search">
+      <input id="q" type="search" placeholder="Search tables, columns, terms, policies and rules" aria-label="Search the portal" autocomplete="off">
+      <div id="hits" hidden></div>
+    </div>
+    <div id="who"></div>
+  </header>
+  <main id="main" tabindex="-1"></main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="tip" hidden></div>
+<script src="/static/ui.js"></script>
+<script src="/static/pages.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

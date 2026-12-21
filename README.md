@@ -12,10 +12,12 @@ resources/
   schemas.yml                       landing / bronze / silver / gold / governance schemas + landing volumes
   medallion.pipeline.yml            Lakeflow declarative pipeline (serverless)
   ingest.job.yml                    job: land files -> refresh pipeline
+  portal.app.yml                    Governance Portal (Databricks App)
 src/
   landing/land_files.py             landing adapter: archive, strip vendor envelope, control JSON
   pipelines/medallion/transformations/
     bronze.py                       Auto Loader -> bronze streaming tables + feed_control
+  portal/                           Governance Portal: FastAPI backend, HTML/JS front end
 docs/
   data-profile.md                   baseline profile of the MSc tables
   build-log.md                      AI-assisted build effort log (board evidence)
@@ -26,6 +28,7 @@ docs/
 databricks bundle validate --strict -t poc
 databricks bundle deploy -t poc
 databricks bundle run medallion_ingest -t poc
+databricks bundle run governance_portal -t poc   # start the portal (Free Edition stops apps after 24 h)
 ```
 
 ## Data flow

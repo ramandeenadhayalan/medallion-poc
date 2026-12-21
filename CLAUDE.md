@@ -107,6 +107,27 @@ Join key: positions `TNT_SECURITY_CODE` = secmaster `NORTHERN TRUST SECURITY COD
 - Gotchas: tags/comments on pipeline MVs survive refreshes. Exclude Databricks internal `__materialization_*`
   tables and `__enzyme__*` columns from any information_schema query. Spark inline VALUES cannot call uuid().
 
+## Governance Portal (Phase 5)
+- Databricks App `governance-portal` (`resources/portal.app.yml`, code `src/portal/`): FastAPI plus plain HTML/JS, no build
+  step. Design follows Figures 6-8 of the MSc report. URL: `databricks apps get governance-portal`.
+- Deploy: `databricks bundle deploy -t poc`, then `databricks bundle run governance_portal -t poc` (deploy alone does not
+  restart it). Free Edition allows 3 apps and stops each one 24 h after it starts, so run it again before a demo.
+- Two identities. Shared metadata is read by the app's service principal: read-only grants on `governance`, `gold` and two
+  Silver tables, applied by the governance job step `access`. Previews and steward decisions run as the signed-in user
+  (scope `sql`, header `x-forwarded-access-token`). The app has no write access.
+- Decisions insert into `governance.steward_decisions` with CHANNEL `PORTAL`. Membership of `data_stewards` is tested inside
+  the insert. Approved text is published by the next `medallion_governance` run.
+- Metadata is cached for 5 minutes ("Refresh data" clears it). Never select file paths from `feed_reconciliation`: they
+  contain a user name and vendor file names.
+- Gotcha: `information_schema` only lists what the caller may read, so a view over it shows fewer rows to the app. Hence
+  `governance.column_inventory`, a table rebuilt by step `catalog`. Test with the deployed app, not only locally.
+- Local run: set `PORTAL_LOCAL_PROFILE=medallion-poc` and `DATABRICKS_WAREHOUSE_ID`, then `uvicorn app:app` in `src/portal`.
+  It reads as you, and decisions are refused.
+- Open issues (found 2026-12-21, not fixed): Silver and Gold store `CLIENT_ACCOUNT_CODE` as pseudonyms, and Gold also
+  `NT_ACCOUNT_CODE`, because the pipeline reads through the masking policy. Even `client_data_readers` cannot see the
+  originals there. Bronze `TNT_ACCOUNT_CODE` is a client identifier but is missing from `confidential_columns`, so it is
+  not masked and CLS-02 does not notice.
+
 ## Conventions
 - New work goes in new schemas (`bronze`, `silver`, `gold`, `governance`, `ml`) under catalog `workspace`.
   Free Edition may not allow new catalogs.

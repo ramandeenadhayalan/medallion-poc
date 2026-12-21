@@ -22,7 +22,7 @@ resources:
           depends_on: [{task_key: catalog}]
           spark_python_task:
             python_file: ../src/governance/governance_job.py
-            parameters: [--step, access, --catalog, "${var.catalog}", --catalog-file, "${workspace.file_path}/src/governance/catalog.yml"]
+            parameters: [--step, access, --catalog, "${var.catalog}", --catalog-file, "${workspace.file_path}/src/governance/catalog.yml", --portal-principal, "${resources.apps.governance_portal.service_principal_client_id}"]
           environment_key: gov_env
         - task_key: draft_descriptions
           depends_on: [{task_key: catalog}]

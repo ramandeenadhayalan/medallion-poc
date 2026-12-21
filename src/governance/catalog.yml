@@ -65,6 +65,9 @@ standard_columns:
   SOURCE_ROW_NUMBER: Line number of the record in the delivered vendor file, for tracing back to the source.
   POSITION_KEY: Surrogate key of a position (SHA-256 of valuation date, accounts, security, allocation, transaction and contract references).
   IS_LATEST_DATE: True for rows on the latest valuation date in the data set. Use it to avoid summing balances across dates.
+  _CAST_FAILURES: Names of the columns whose delivered value could not be converted to its target type. Empty when every value converted.
+  _KEY_COUNT: Number of delivered rows sharing the same business key. Any value above 1 means a duplicate.
+  _VALUATION_DATE_RAW: Valuation date exactly as the vendor delivered it, before conversion to a date.
   DQ_STATUS: Data quality outcome of the row (PASSED or PASSED_WITH_WARNINGS). Quarantined rows never reach Silver or Gold.
   DQ_WARNINGS: Identifiers of the WARN-level data quality rules this row failed (see governance.dq_rules).
 
@@ -115,7 +118,7 @@ policies:
     regulation: "BCBS 239 Principle 2 (data architecture, dictionaries); DAMA-DMBOK metadata management"
     statement: Every Silver and Gold column has a business description approved by a named data steward. AI may draft descriptions; nothing AI-drafted is published without steward approval.
     controls:
-      - {id: META-01, name: Silver and Gold columns with an approved description (pct), metric_sql: "SELECT round(100 * avg(CASE WHEN STEWARD_STATUS = 'APPROVED' THEN 1 ELSE 0 END), 1) AS value FROM {catalog}.governance.column_descriptions", pass_when: ">= 95", evidence: governance.column_descriptions}
+      - {id: META-01, name: Silver and Gold columns with an approved description (pct), metric_sql: "SELECT round(100 * count(DISTINCT d.COLUMN_NAME) / count(DISTINCT i.COLUMN_NAME), 1) AS value FROM {catalog}.governance.column_inventory i LEFT JOIN {catalog}.governance.column_descriptions d ON d.COLUMN_NAME = i.COLUMN_NAME AND d.STEWARD_STATUS = 'APPROVED'", pass_when: ">= 95", evidence: governance.column_descriptions}
       - {id: META-02, name: Descriptions published without steward approval, metric_sql: "SELECT count(*) AS value FROM {catalog}.governance.column_descriptions WHERE APPLIED_AT IS NOT NULL AND STEWARD_STATUS <> 'APPROVED'", pass_when: "= 0", evidence: governance.steward_decisions}
       - {id: META-03, name: Data products without an owner and steward, metric_sql: "SELECT count_if(OWNER IS NULL OR STEWARD IS NULL) AS value FROM {catalog}.governance.data_products", pass_when: "= 0", evidence: governance.data_products}
   - id: POL-REF
