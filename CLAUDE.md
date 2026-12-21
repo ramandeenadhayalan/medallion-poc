@@ -94,6 +94,11 @@ Join key: positions `TNT_SECURITY_CODE` = secmaster `NORTHERN TRUST SECURITY COD
   `data_classification=confidential` with `governance.mask_client_identifier` (clear for group `client_data_readers`,
   else `CLIENT-<sha8>` pseudonym). Group changes take ~3 min to reach SQL. Policies need account-level principals,
   so the group check lives inside the function and the policy targets `account users`.
+- The pipeline's run-as identity is exempt from masking (`EXCEPT`, looked up by step `access`). A refresh reads as that
+  identity, and if it is masked, Silver and Gold permanently store pseudonyms (this happened on 4 Dec, fixed 21 Dec).
+  Here it is the owner, who therefore always sees originals, so removing yourself from `client_data_readers` no longer
+  shows masking: use the portal's side-by-side preview. Corporate: run the pipeline as a service principal.
+- CLS-02 also uses column lineage: any column feeding a confidential one must be confidential too.
 - Stewardship: `governance.steward_decisions` is an append-only log (SUBJECT_TYPE COLUMN_DESCRIPTION /
   ISSUER_RATING_LINK). Latest decision per subject wins. `silver.issuer_rating_xref` reads it (HIGH confidence
   auto-applies unless REJECTED; others need APPROVED). The table must exist before the pipeline runs (bootstrap creates it).
@@ -123,10 +128,6 @@ Join key: positions `TNT_SECURITY_CODE` = secmaster `NORTHERN TRUST SECURITY COD
   `governance.column_inventory`, a table rebuilt by step `catalog`. Test with the deployed app, not only locally.
 - Local run: set `PORTAL_LOCAL_PROFILE=medallion-poc` and `DATABRICKS_WAREHOUSE_ID`, then `uvicorn app:app` in `src/portal`.
   It reads as you, and decisions are refused.
-- Open issues (found 2026-12-21, not fixed): Silver and Gold store `CLIENT_ACCOUNT_CODE` as pseudonyms, and Gold also
-  `NT_ACCOUNT_CODE`, because the pipeline reads through the masking policy. Even `client_data_readers` cannot see the
-  originals there. Bronze `TNT_ACCOUNT_CODE` is a client identifier but is missing from `confidential_columns`, so it is
-  not masked and CLS-02 does not notice.
 
 ## Conventions
 - New work goes in new schemas (`bronze`, `silver`, `gold`, `governance`, `ml`) under catalog `workspace`.

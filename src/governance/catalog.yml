@@ -53,7 +53,7 @@ data_products:
 
 # Columns that identify a client, an account or a client transaction. Tagged confidential wherever they appear
 # (bronze, silver, gold), which brings them under the client-identifier masking policy automatically.
-confidential_columns: [CLIENT_ACCOUNT_CODE, NT_ACCOUNT_CODE, CLIENT_SECURITY_CODE, PORTFOLIO_ALLOCATION_REF, NT_TRANSACTION_REF, CONTRACT_ID]
+confidential_columns: [CLIENT_ACCOUNT_CODE, NT_ACCOUNT_CODE, TNT_ACCOUNT_CODE, CLIENT_SECURITY_CODE, PORTFOLIO_ALLOCATION_REF, NT_TRANSACTION_REF, CONTRACT_ID]
 
 # Standard descriptions for technical columns (proposed like any other description; stewards still approve).
 standard_columns:
@@ -109,7 +109,7 @@ policies:
     statement: Every data asset carries a classification. Client identifiers are confidential and are shown only to approved roles; all others see a consistent pseudonym.
     controls:
       - {id: CLS-01, name: Silver and Gold tables without a classification, metric_sql: "SELECT count(*) AS value FROM {catalog}.information_schema.tables t WHERE t.table_schema IN ('silver','gold') AND left(t.table_name, 2) <> '__' AND NOT EXISTS (SELECT 1 FROM {catalog}.information_schema.table_tags g WHERE g.schema_name = t.table_schema AND g.table_name = t.table_name AND g.tag_name = 'data_classification')", pass_when: "= 0", evidence: information_schema.table_tags}
-      - {id: CLS-02, name: Client identifier columns not tagged confidential, metric_sql: "SELECT count(*) AS value FROM {catalog}.information_schema.columns c WHERE c.table_schema IN ('bronze','silver','gold') AND c.column_name IN ('CLIENT_ACCOUNT_CODE','NT_ACCOUNT_CODE','CLIENT_SECURITY_CODE','PORTFOLIO_ALLOCATION_REF','NT_TRANSACTION_REF','CONTRACT_ID') AND NOT EXISTS (SELECT 1 FROM {catalog}.information_schema.column_tags g WHERE g.schema_name = c.table_schema AND g.table_name = c.table_name AND g.column_name = c.column_name AND g.tag_name = 'data_classification' AND g.tag_value = 'confidential')", pass_when: "= 0", evidence: information_schema.column_tags}
+      - {id: CLS-02, name: Client identifier columns (listed, or feeding one by lineage) not tagged confidential, metric_sql: "WITH tagged AS (SELECT concat_ws('.', catalog_name, schema_name, table_name) AS T, column_name AS C FROM {catalog}.information_schema.column_tags WHERE tag_name = 'data_classification' AND tag_value = 'confidential'), expected AS (SELECT concat_ws('.', table_catalog, table_schema, table_name) AS T, column_name AS C FROM {catalog}.information_schema.columns WHERE table_schema IN ('bronze','silver','gold') AND column_name IN ({confidential_columns}) UNION SELECT e.SOURCE_TABLE, e.SOURCE_COLUMN FROM {catalog}.governance.lineage_column_edges e JOIN tagged g ON g.T = e.TARGET_TABLE AND g.C = e.TARGET_COLUMN WHERE e.SOURCE_COLUMN IS NOT NULL AND split_part(e.SOURCE_TABLE, '.', 2) IN ('bronze','silver','gold') AND left(split_part(e.SOURCE_TABLE, '.', 3), 2) <> '__') SELECT count(*) AS value FROM expected x LEFT ANTI JOIN tagged g ON g.T = x.T AND g.C = x.C", pass_when: "= 0", evidence: information_schema.column_tags}
       - {id: CLS-03, name: Client identifier masking policies in force (schemas covered), metric_sql: "SELECT {masking_policy_count} AS value", pass_when: ">= 3", evidence: SHOW POLICIES}
   - id: POL-META
     name: Metadata and Stewardship Policy

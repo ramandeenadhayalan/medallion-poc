@@ -29,6 +29,7 @@ ap.add_argument("--catalog-file", required=True)
 # Llama 4 Maverick (2026-12-04). It is a reasoning model, so it needs a larger max_tokens budget.
 ap.add_argument("--model", default="databricks-gpt-oss-120b")
 ap.add_argument("--portal-principal", default="", help="Service principal (client id) of the Governance Portal app")
+ap.add_argument("--pipeline-id", required=True, help="Medallion pipeline, whose run-as identity is exempt from masking")
 args = ap.parse_args()
 
 spark = SparkSession.builder.getOrCreate()
@@ -88,8 +89,7 @@ def bootstrap():
         if not found:
             g = w.groups.create(display_name=name)
             print(f"group created: {name}")
-            # The PoC owner is both steward and client-data reader. Remove yourself from client_data_readers to see
-            # the masking policy at work (takes about a minute to propagate).
+            # The PoC owner is both steward and client-data reader.
             w.api_client.do("PATCH", f"/api/2.0/preview/scim/v2/Groups/{g.id}", body={
                 "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
                 "Operations": [{"op": "add", "path": "members", "value": [{"value": me.id}]}]})
@@ -226,11 +226,15 @@ def access():
             RETURN CASE WHEN v IS NULL THEN NULL
                         WHEN is_member('client_data_readers') THEN v
                         ELSE concat('CLIENT-', upper(substr(sha2(v, 256), 1, 8))) END""")
+    # A pipeline refresh reads as its run-as identity. If that identity is masked, Silver and Gold permanently store
+    # pseudonyms, so it must be exempt. On a corporate workspace run the pipeline as a service principal: then no
+    # person is exempt.
+    run_as = w.pipelines.get(args.pipeline_id).run_as_user_name
     for s in ("bronze", "silver", "gold"):
         sql(f"""CREATE OR REPLACE POLICY mask_client_identifiers ON SCHEMA {CAT}.{s}
                 COMMENT 'POL-CLS: client identifiers are visible only to client_data_readers.'
                 COLUMN MASK {GOV}.mask_client_identifier
-                TO `account users`
+                TO `account users` EXCEPT `{run_as}`
                 FOR TABLES
                 MATCH COLUMNS has_tag_value('data_classification', 'confidential') AS c
                 ON COLUMN c""")
@@ -409,7 +413,8 @@ def apply():
     results = []
     for p in CFG["policies"]:
         for c in p["controls"]:
-            stmt = c["metric_sql"].replace("{catalog}", CAT).replace("{masking_policy_count}", str(n_policies))
+            stmt = (c["metric_sql"].replace("{catalog}", CAT).replace("{masking_policy_count}", str(n_policies))
+                    .replace("{confidential_columns}", ",".join(q(x) for x in CFG["confidential_columns"])))
             try:
                 value = sql(stmt).collect()[0]["value"]
                 value = float(value) if value is not None else None
