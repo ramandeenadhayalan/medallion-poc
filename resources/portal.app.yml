@@ -1,0 +1,17 @@
+resources:
+  apps:
+    governance_portal:
+      name: governance-portal
+      description: Governance Portal. Catalogue, glossary, policies, stewardship and data quality (Informatica Axon replacement).
+      source_code_path: ../src/portal
+      # Previews and steward decisions run as the signed-in user, so Unity Catalog applies that person's rights.
+      user_api_scopes:
+        - sql
+      # Metadata is read by the app's own service principal. Its Unity Catalog grants are read-only and are applied
+      # by the governance job (step `access`).
+      resources:
+        - name: sql-warehouse
+          description: Warehouse for all portal queries
+          sql_warehouse:
+            id: ${var.warehouse_id}
+            permission: CAN_USE

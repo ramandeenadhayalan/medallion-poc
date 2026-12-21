@@ -28,6 +28,8 @@ ap.add_argument("--catalog-file", required=True)
 # gpt-oss-120b flagged uncertainty rather than inventing meanings in a side-by-side test against Llama 3.3 70B and
 # Llama 4 Maverick (2026-12-04). It is a reasoning model, so it needs a larger max_tokens budget.
 ap.add_argument("--model", default="databricks-gpt-oss-120b")
+ap.add_argument("--portal-principal", default="", help="Service principal (client id) of the Governance Portal app")
+ap.add_argument("--pipeline-id", required=True, help="Medallion pipeline, whose run-as identity is exempt from masking")
 args = ap.parse_args()
 
 spark = SparkSession.builder.getOrCreate()
@@ -87,8 +89,7 @@ def bootstrap():
         if not found:
             g = w.groups.create(display_name=name)
             print(f"group created: {name}")
-            # The PoC owner is both steward and client-data reader. Remove yourself from client_data_readers to see
-            # the masking policy at work (takes about a minute to propagate).
+            # The PoC owner is both steward and client-data reader.
             w.api_client.do("PATCH", f"/api/2.0/preview/scim/v2/Groups/{g.id}", body={
                 "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
                 "Operations": [{"op": "add", "path": "members", "value": [{"value": me.id}]}]})
@@ -133,7 +134,20 @@ def set_table_tags(full: str, table_type: str, tags: dict):
             raise e
 
 
+def column_inventory():
+    """Silver/Gold columns as a table. information_schema only lists what the caller may read, so a view over it would
+    quietly show fewer columns to the Governance Portal than to the owner."""
+    sql(f"""CREATE OR REPLACE TABLE {GOV}.column_inventory
+            COMMENT 'Every Silver and Gold column, captured by the governance job so that every reader gets the same list.'
+            AS SELECT c.table_schema AS SCHEMA_NAME, c.table_name AS TABLE_NAME, c.column_name AS COLUMN_NAME
+               FROM {CAT}.information_schema.columns c
+               JOIN {CAT}.information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+               WHERE c.table_schema IN ('silver', 'gold') AND t.table_type <> 'METRIC_VIEW'
+                 AND left(c.table_name, 2) <> '__' AND left(c.column_name, 2) <> '__'""")
+
+
 def catalog():
+    column_inventory()
     roles = CFG["roles"]
     products = []
     for t in tables(TAGGED_SCHEMAS):
@@ -212,11 +226,15 @@ def access():
             RETURN CASE WHEN v IS NULL THEN NULL
                         WHEN is_member('client_data_readers') THEN v
                         ELSE concat('CLIENT-', upper(substr(sha2(v, 256), 1, 8))) END""")
+    # A pipeline refresh reads as its run-as identity. If that identity is masked, Silver and Gold permanently store
+    # pseudonyms, so it must be exempt. On a corporate workspace run the pipeline as a service principal: then no
+    # person is exempt.
+    run_as = w.pipelines.get(args.pipeline_id).run_as_user_name
     for s in ("bronze", "silver", "gold"):
         sql(f"""CREATE OR REPLACE POLICY mask_client_identifiers ON SCHEMA {CAT}.{s}
                 COMMENT 'POL-CLS: client identifiers are visible only to client_data_readers.'
                 COLUMN MASK {GOV}.mask_client_identifier
-                TO `account users`
+                TO `account users` EXCEPT `{run_as}`
                 FOR TABLES
                 MATCH COLUMNS has_tag_value('data_classification', 'confidential') AS c
                 ON COLUMN c""")
@@ -248,6 +266,18 @@ def access():
                  AND p.CLASSIFICATION IN ('confidential', 'restricted')
                  AND a.action_name IN ('getTable', 'generateTemporaryTableCredential')""")
 
+    # Governance Portal: read-only. It never joins client_data_readers, so it only ever sees pseudonyms, and it has no
+    # write access: steward decisions are inserted as the signed-in steward.
+    if args.portal_principal:
+        sp = f"`{args.portal_principal}`"
+        sql(f"GRANT USE CATALOG ON CATALOG {CAT} TO {sp}")
+        for s in ("governance", "gold"):
+            sql(f"GRANT USE SCHEMA, SELECT ON SCHEMA {CAT}.{s} TO {sp}")
+        sql(f"GRANT USE SCHEMA ON SCHEMA {CAT}.silver TO {sp}")
+        for t in ("feed_reconciliation", "issuer_rating_xref"):
+            sql(f"GRANT SELECT ON TABLE {CAT}.silver.{t} TO {sp}")
+        print("read-only grants applied for the Governance Portal")
+
 
 # ---------------------------------------------------------------- draft
 
@@ -263,13 +293,13 @@ Return only the sentence."""
 
 def draft():
     have = {r[0] for r in sql(f"SELECT COLUMN_NAME FROM {GOV}.column_proposals").collect()}
-    cols = sql(f"""SELECT c.column_name, first(c.table_schema || '.' || c.table_name) AS example_table,
+    cols = sql(f"""SELECT c.column_name, min_by(c.table_schema || '.' || c.table_name, c.table_name LIKE '%\\_quarantine') AS example_table,
                           first(c.data_type) AS dtype, first(t.comment) AS table_comment
                    FROM {CAT}.information_schema.columns c
                    JOIN {CAT}.information_schema.tables t
                      ON t.table_schema = c.table_schema AND t.table_name = c.table_name
                    WHERE c.table_schema IN ('silver', 'gold') AND t.table_type <> 'METRIC_VIEW'
-                     AND c.table_name NOT LIKE '%\\_quarantine' AND left(c.table_name, 2) <> '__'
+                     AND left(c.table_name, 2) <> '__'
                      AND left(c.column_name, 2) <> '__'
                    GROUP BY c.column_name""").collect()
     todo = [c for c in cols if c.column_name not in have]
@@ -344,18 +374,14 @@ def refresh_status_view():
                         row_number() OVER (PARTITION BY SUBJECT_ID ORDER BY DECIDED_AT DESC) AS rk
                  FROM {GOV}.steward_decisions WHERE SUBJECT_TYPE = 'COLUMN_DESCRIPTION'),
                e AS (
-                 SELECT c.column_name, collect_set(c.table_schema || '.' || c.table_name) AS TABLES
-                 FROM {CAT}.information_schema.columns c
-                 JOIN {CAT}.information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
-                 WHERE c.table_schema IN ('silver', 'gold') AND t.table_type <> 'METRIC_VIEW'
-                   AND left(c.table_name, 2) <> '__' AND left(c.column_name, 2) <> '__'
-                 GROUP BY c.column_name)
+                 SELECT COLUMN_NAME, array_sort(collect_set(SCHEMA_NAME || '.' || TABLE_NAME)) AS TABLES
+                 FROM {GOV}.column_inventory GROUP BY COLUMN_NAME)
              SELECT p.COLUMN_NAME, size(e.TABLES) AS TABLE_COUNT, e.TABLES, p.PROPOSED_TEXT, p.SOURCE, p.AI_FLAG,
                     coalesce(d.DECISION, 'PROPOSED') AS STEWARD_STATUS,
                     CASE WHEN d.DECISION = 'APPROVED' THEN coalesce(d.EDITED_TEXT, p.PROPOSED_TEXT) END AS APPROVED_TEXT,
                     d.RATIONALE, d.DECIDED_BY, d.DECIDED_AT, p.APPLIED_TEXT, p.APPLIED_AT
              FROM {GOV}.column_proposals p
-             JOIN e ON e.column_name = p.COLUMN_NAME
+             JOIN e ON e.COLUMN_NAME = p.COLUMN_NAME
              LEFT JOIN d ON d.SUBJECT_ID = p.COLUMN_NAME AND d.rk = 1""")
 
 
@@ -387,7 +413,8 @@ def apply():
     results = []
     for p in CFG["policies"]:
         for c in p["controls"]:
-            stmt = c["metric_sql"].replace("{catalog}", CAT).replace("{masking_policy_count}", str(n_policies))
+            stmt = (c["metric_sql"].replace("{catalog}", CAT).replace("{masking_policy_count}", str(n_policies))
+                    .replace("{confidential_columns}", ",".join(q(x) for x in CFG["confidential_columns"])))
             try:
                 value = sql(stmt).collect()[0]["value"]
                 value = float(value) if value is not None else None

@@ -10,31 +10,31 @@ resources:
         - task_key: bootstrap
           spark_python_task:
             python_file: ../src/governance/governance_job.py
-            parameters: [--step, bootstrap, --catalog, "${var.catalog}", --catalog-file, "${workspace.file_path}/src/governance/catalog.yml"]
+            parameters: [--step, bootstrap, --catalog, "${var.catalog}", --catalog-file, "${workspace.file_path}/src/governance/catalog.yml", --pipeline-id, "${resources.pipelines.medallion.id}"]
           environment_key: gov_env
         - task_key: catalog
           depends_on: [{task_key: bootstrap}]
           spark_python_task:
             python_file: ../src/governance/governance_job.py
-            parameters: [--step, catalog, --catalog, "${var.catalog}", --catalog-file, "${workspace.file_path}/src/governance/catalog.yml"]
+            parameters: [--step, catalog, --catalog, "${var.catalog}", --catalog-file, "${workspace.file_path}/src/governance/catalog.yml", --pipeline-id, "${resources.pipelines.medallion.id}"]
           environment_key: gov_env
         - task_key: access
           depends_on: [{task_key: catalog}]
           spark_python_task:
             python_file: ../src/governance/governance_job.py
-            parameters: [--step, access, --catalog, "${var.catalog}", --catalog-file, "${workspace.file_path}/src/governance/catalog.yml"]
+            parameters: [--step, access, --catalog, "${var.catalog}", --catalog-file, "${workspace.file_path}/src/governance/catalog.yml", --pipeline-id, "${resources.pipelines.medallion.id}", --portal-principal, "${resources.apps.governance_portal.service_principal_client_id}"]
           environment_key: gov_env
         - task_key: draft_descriptions
           depends_on: [{task_key: catalog}]
           spark_python_task:
             python_file: ../src/governance/governance_job.py
-            parameters: [--step, draft, --catalog, "${var.catalog}", --catalog-file, "${workspace.file_path}/src/governance/catalog.yml"]
+            parameters: [--step, draft, --catalog, "${var.catalog}", --catalog-file, "${workspace.file_path}/src/governance/catalog.yml", --pipeline-id, "${resources.pipelines.medallion.id}"]
           environment_key: gov_env
         - task_key: apply_and_evaluate
           depends_on: [{task_key: access}, {task_key: draft_descriptions}]
           spark_python_task:
             python_file: ../src/governance/governance_job.py
-            parameters: [--step, apply, --catalog, "${var.catalog}", --catalog-file, "${workspace.file_path}/src/governance/catalog.yml"]
+            parameters: [--step, apply, --catalog, "${var.catalog}", --catalog-file, "${workspace.file_path}/src/governance/catalog.yml", --pipeline-id, "${resources.pipelines.medallion.id}"]
           environment_key: gov_env
       environments:
         - environment_key: gov_env

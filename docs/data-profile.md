@@ -80,6 +80,9 @@ Other corrections versus the MSc build:
   `client_data_readers`. Pseudonyms are consistent, so counts and joins still work (92 accounts, £18.02bn
   unchanged when masked). The untagged MSc baseline table is not masked, which shows why classification must be
   automatic rather than manual.
+- **Masking correction (2026-12-21)**: the 4 December refresh read Bronze through the masking policy, so Silver and Gold
+  stored pseudonyms instead of client codes, and Bronze `TNT_ACCOUNT_CODE` was never classified. Totals were unaffected,
+  so no reconciliation control noticed. Fixed by exempting the pipeline identity and by checking lineage in CLS-02.
 - **AI-drafted metadata**: in a side-by-side test on known-tricky columns, Llama 4 Maverick invented meanings
   (e.g. "mid-price/bid-price"), Llama 3.3 70B echoed column names, and gpt-oss-120b flagged what it did not know.
   With gpt-oss-120b, 118 of 182 drafts (65%) were accepted as written. The 64 edits were mostly currency
