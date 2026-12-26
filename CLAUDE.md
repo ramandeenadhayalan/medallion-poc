@@ -117,10 +117,11 @@ Join key: positions `TNT_SECURITY_CODE` = secmaster `NORTHERN TRUST SECURITY COD
   step. Design follows Figures 6-8 of the MSc report. URL: `databricks apps get governance-portal`.
 - Deploy: `databricks bundle deploy -t poc`, then `databricks bundle run governance_portal -t poc` (deploy alone does not
   restart it). Free Edition allows 3 apps and stops each one 24 h after it starts, so run it again before a demo.
-- Branding is generic for outside testers: "Global Data Office – Data X" / "Data X Solutions" (`static/index.html`, `PRODUCT` in
+- Branding is generic for outside testers: "Global Data Office – DataX" / "DataX Solutions" (`static/index.html`, `PRODUCT` in
   `ui.js`). The app resource stays `governance-portal`, because renaming it would create a new app and URL.
 - `static/home.js` holds the Home page (default route) and the logged-out page. Home is static and must stay free of firm and
-  vendor-stack names. Its headline results come from the MSc case study, not from live tables.
+  vendor-stack names. It shows no figures. Keep the diagram short: the starting
+  points below it must show without scrolling on a desktop or laptop window (from about 650 px high).
 - Log out is a soft logout: Databricks Apps has no sign-out endpoint, so it closes the portal in the tab and says so.
 - Two identities. Shared metadata is read by the app's service principal: read-only grants on `governance`, `gold` and two
   Silver tables, applied by the governance job step `access`. Previews and steward decisions run as the signed-in user
