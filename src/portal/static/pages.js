@@ -183,7 +183,7 @@ async function productPage(schema, name) {
     <section class="card"><dl><dt>Description</dt><dd>${p.DESCRIPTION || "–"}</dd><dt>Location</dt><dd><code>${p.TABLE_FULL_NAME}</code></dd><dt>Domain</dt><dd>${words(p.DOMAIN)}</dd><dt>Owner</dt><dd>${p.OWNER}</dd><dt>Steward</dt><dd>${p.STEWARD}</dd><dt>Licensed source</dt><dd>${p.LICENSED_SOURCE === "none" ? "None" : SYSTEMS[p.LICENSED_SOURCE] || p.LICENSED_SOURCE}</dd></dl></section>
     <section class="card"><h2>Lineage</h2>${flow(schema === "governance" ? d.edges.filter(e => e.TARGET_TABLE === p.TABLE_FULL_NAME || e.SOURCE_TABLE === p.TABLE_FULL_NAME) : around(d.edges, [p.TABLE_FULL_NAME]), p.TABLE_FULL_NAME)}</section>
     ${schema === "gold" && p.TABLE_TYPE !== "METRIC_VIEW" ? html`<section class="card stack"><h2>Data preview</h2><p class="muted">The same eight rows, read by two identities.</p><div><button id="pv" class="primary">Show rows</button></div><div id="pvo"></div></section>` : ""}
-    <section class="card"><h2>${plural(cols.length, "column")}</h2>${table(["Column", "Type", "Description", "Comes from"], cols.map(line))}</section>`;
+    <section class="card"><h2>${cols.length ? plural(cols.length, "column") : "Columns"}</h2>${table(["Column", "Type", "Description", "Comes from"], cols.map(line), "You do not have permission to see this table's columns.")}</section>`;
 }
 
 async function showPreview(schema, name, button) {
