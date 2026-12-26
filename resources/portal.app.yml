@@ -2,7 +2,7 @@ resources:
   apps:
     governance_portal:
       name: governance-portal
-      description: Governance Portal. Catalogue, glossary, policies, stewardship and data quality (Informatica Axon replacement).
+      description: Data X Solutions. Catalogue, glossary, policies, stewardship and data quality (Informatica Axon replacement).
       source_code_path: ../src/portal
       # Previews and steward decisions run as the signed-in user, so Unity Catalog applies that person's rights.
       user_api_scopes:

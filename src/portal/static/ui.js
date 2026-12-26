@@ -1,6 +1,7 @@
 /* Shared helpers: escaping templates, API calls, status marks and the lineage drawing.
    html`` escapes every value, so text from the catalogue can never become markup. */
 "use strict";
+const PRODUCT = "Data X";      // the brand block in index.html carries the full name
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));

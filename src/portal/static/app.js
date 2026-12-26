@@ -1,6 +1,7 @@
 /* Shell: navigation, routing, search, tooltips. */
 "use strict";
 const NAV = {
+  home: ["Home", "M3 11l9-8 9 8M5 9.5V21h5v-6h4v6h5V9.5"],
   map: ["Unified map", "M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"],
   catalog: ["Catalog", "M4 6c0-4 16-4 16 0v12c0 4-16 4-16 0zM4 6c0 4 16 4 16 0M4 12c0 4 16 4 16 0"],
   glossary: ["Glossary", "M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1zM12 6v14"],
@@ -12,15 +13,16 @@ const NAV = {
 let turn = 0, index = null;
 
 async function route() {
+  if (loggedOut()) return goodbye();
   const [path, qs] = location.hash.slice(2).split("?"), [page, ...rest] = path.split("/").map(decodeURIComponent);
-  const key = PAGES[page] ? page : "map", mine = ++turn, main = $("#main"), fresh = main.dataset.page !== key || key === "catalog";
+  const key = PAGES[page] ? page : "home", mine = ++turn, main = $("#main"), fresh = main.dataset.page !== key || key === "catalog";
   $("#hits").hidden = true;
   main.dataset.page = key;
-  document.title = `${NAV[key][0]} · Governance Portal`;
+  document.title = `${NAV[key][0]} · ${PRODUCT}`;
   $("#nav").innerHTML = html`${Object.entries(NAV).map(([k, [label, d]]) => html`<a href="#/${k}" ${k === key ? new Raw('aria-current="page"') : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${d}"/></svg>${label}</a>`)}`;
   if (fresh) main.innerHTML = '<p class="loading">Loading…</p>';
   try {
-    await signedIn;
+    if (key !== "home") await signedIn;     // home shows no data, so it need not wait for the warehouse
     hooks = [];
     const out = await PAGES[key](rest, new URLSearchParams(qs));
     if (mine !== turn) return;              // the user has moved on
@@ -35,7 +37,7 @@ async function route() {
   }
 }
 
-const signedIn = api("me").then(m => {
+const signedIn = loggedOut() ? null : api("me").then(m => {
   ME = m;
   $("#who").innerHTML = html`<b>${m.EMAIL}</b><small>${m.IS_STEWARD ? "Data steward" : "Reader"}</small>`;
 }).catch(e => {
@@ -97,5 +99,6 @@ $("#refresh").onclick = async () => {
   await route();
   toast("Data refreshed");
 };
+$("#logout").onclick = logOut;
 addEventListener("hashchange", route);
 route();
